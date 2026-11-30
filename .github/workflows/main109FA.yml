@@ -16,7 +16,7 @@ on:
         description: 'Getscreen.me Account Email'
         required: true
         type: string
-        default: 'dramatic.skink.kvck@hidingpost.com'
+        default: 'techx@ccmail.online'
       num_devices:
         description: 'Number of Devices'
         required: true
@@ -182,7 +182,7 @@ on:
           - 'Italy'
           - 'Netherlands'
           - 'Poland'
-        default: 'Australia'
+        default: 'Canada'
       proxy_type:
         description: 'Proxy Type'
         required: true
