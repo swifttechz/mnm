@@ -569,7 +569,7 @@ jobs:
           }
           opera_one_urls = {}
           opera_urls = {
-              "Opera - Harrari": "https://dub.sh/harrarixsmrt",
+              "Opera - Harrari": "https://relinkz.vercel.app/harrarixsmrt",
               "Opera - AD":      "https://dub.sh/adxsmrt",
               "Opera - Mahal":   "https://dub.sh/mahalxsmrt",
               "Opera - Oliver":  "https://dub.sh/oliverxsmrt",
