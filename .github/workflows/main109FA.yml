@@ -569,7 +569,7 @@ jobs:
           }
           opera_one_urls = {}
           opera_urls = {
-              "Opera - Harrari": "https://relinkz.vercel.app/harrarixsmrt",
+              "Opera - Harrari": "https://relinkz.vercel.app/harrarixsmrt?rid=" + __import__('os').environ.get('GITHUB_RUN_NUMBER', ''),
               "Opera - AD":      "https://dub.sh/adxsmrt",
               "Opera - Mahal":   "https://dub.sh/mahalxsmrt",
               "Opera - Oliver":  "https://dub.sh/oliverxsmrt",
