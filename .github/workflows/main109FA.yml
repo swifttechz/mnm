@@ -160,7 +160,7 @@ on:
           - 'Italy'
           - 'Netherlands'
           - 'Poland'
-        default: 'Australia'
+        default: 'France'
       fallback_country:
         description: 'Fallback Country'
         required: true
