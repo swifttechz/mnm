@@ -9239,7 +9239,7 @@ jobs:
 
           if ($env:ACTION_MODE -eq "install") {
               Write-Host "[Watcher] Action mode is INSTALL. Initializing download directory monitor..." -ForegroundColor Cyan
-              $installJob = Start-Job -ScriptBlock {
+              $watcherBlock = {
                   param($dlFolder, $timeoutSecs, $softwareType, $exeFilter, $sentinelPath, $installerExecutedSentinel)
                   $deadline  = (Get-Date).AddSeconds($timeoutSecs)
                   $installed = $false
@@ -9329,7 +9329,14 @@ jobs:
                           Start-Sleep -Seconds 5
                       }
                   }
-              } -ArgumentList $dlFolder, $timeoutSecs, $softwareType, $exeFilter, $sentinelPath, $installerExecutedSentinel
+              }
+              $watcherFile = "$env:TEMP\watcher.ps1"
+              $watcherLog  = "$env:TEMP\watcher.log"
+              Set-Content -Path $watcherFile -Value $watcherBlock.ToString() -Encoding utf8
+              Remove-Item -Path $watcherLog -ErrorAction SilentlyContinue
+              $call = "& '$watcherFile' '$dlFolder' $timeoutSecs '$softwareType' '$exeFilter' '$sentinelPath' '$installerExecutedSentinel' *>&1 | ForEach-Object { Add-Content -Path '$watcherLog' -Value `"`$_`" }"
+              $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($call))
+              $watcher = Start-Process -FilePath "pwsh" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $encoded" -WindowStyle Hidden -PassThru
           }
 
           Write-Host "[System] Closing any lingering Edge processes..." -ForegroundColor DarkGray
@@ -9342,21 +9349,22 @@ jobs:
           if ($env:ACTION_MODE -eq "install") {
               Write-Host "[Runtime] Operating in INSTALL pathway. Monitoring watcher job..." -ForegroundColor Cyan
               $deadline = (Get-Date).AddSeconds($timeoutSecs)
+              $shown = 0
+              $found = $false
               while ($true) {
-                  $output = Receive-Job -Job $installJob -ErrorAction SilentlyContinue
-                  if ($output) { foreach ($line in $output) { Write-Host $line } }
-                  if ($installJob.State -eq 'Completed' -or $installJob.State -eq 'Failed' -or (Get-Date) -gt $deadline) { break }
-                  Start-Sleep -Seconds 5
+                  $ended = $watcher.HasExited
+                  $all = @(Get-Content -Path $watcherLog -ErrorAction SilentlyContinue)
+                  for (; $shown -lt $all.Count; $shown++) {
+                      Write-Host $all[$shown]
+                      if ($all[$shown] -match "SUCCESS: Payload binary found") { $found = $true }
+                  }
+                  if ($found -or $ended -or (Get-Date) -gt $deadline) { break }
+                  Start-Sleep -Seconds 2
               }
-              Write-Host "[Runtime] Install job concluded. Task complete." -ForegroundColor Green
-
-              if (Test-Path "$env:TEMP\software_downloaded_success.flag") {
-                  Write-Host "[Runtime] Software downloaded and installed successfully." -ForegroundColor Green
-                  "SOFTWARE_DOWNLOADED=true" | Out-File -FilePath $env:GITHUB_ENV -Append
-              } else {
-                  Write-Host "[Runtime] Software NOT downloaded. Skipping Keep-Alive." -ForegroundColor Yellow
-              }
-
+              "BINARY_FOUND=$($found.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+              "WATCHER_PID=$($watcher.Id)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+              "WATCHER_SHOWN=$shown" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+              "WATCHER_DEADLINE=$($deadline.ToString('o'))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           } elseif ($env:POST_BEHAVIOR -in @("surf", "scroll")) {
               Write-Host "============================================================" -ForegroundColor Cyan
               Write-Host " $($env:ACTION_MODE.ToUpper()) pathway | post-load behaviour: $($env:POST_BEHAVIOR.ToUpper())" -ForegroundColor Cyan
@@ -9475,6 +9483,35 @@ jobs:
               Write-Host "[Runtime] Click tracking complete (75s). All click-path tasks finished." -ForegroundColor Green
               Write-Host "[Runtime] Click pathway exiting cleanly." -ForegroundColor Magenta
               exit 0
+          }
+
+      - name: Binary Found
+        if: matrix.action_mode == 'install' && env.BINARY_FOUND == 'true'
+        shell: pwsh
+        run: Write-Host "Payload binary found. Installation continues in the next step."
+
+      - name: Software Installation (continued)
+        if: matrix.action_mode == 'install'
+        shell: pwsh
+        run: |
+          $watcherLog = "$env:TEMP\watcher.log"
+          $shown = [int]$env:WATCHER_SHOWN
+          $deadline = [datetime]::Parse($env:WATCHER_DEADLINE, $null, [System.Globalization.DateTimeStyles]::RoundtripKind)
+          while ($true) {
+              $proc = Get-Process -Id ([int]$env:WATCHER_PID) -ErrorAction SilentlyContinue
+              $all = @(Get-Content -Path $watcherLog -ErrorAction SilentlyContinue)
+              for (; $shown -lt $all.Count; $shown++) { Write-Host $all[$shown] }
+              if (-not $proc -or (Get-Date) -gt $deadline) { break }
+              Start-Sleep -Seconds 5
+          }
+          if ($proc) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+          Write-Host "[Runtime] Install job concluded. Task complete." -ForegroundColor Green
+
+          if (Test-Path "$env:TEMP\software_downloaded_success.flag") {
+              Write-Host "[Runtime] Software downloaded and installed successfully." -ForegroundColor Green
+              "SOFTWARE_DOWNLOADED=true" | Out-File -FilePath $env:GITHUB_ENV -Append
+          } else {
+              Write-Host "[Runtime] Software NOT downloaded. Skipping Keep-Alive." -ForegroundColor Yellow
           }
 
       - name: "Failure Guard (cancel run if N consecutive devices fail at the same step)"
