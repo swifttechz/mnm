@@ -44,7 +44,7 @@ on:
           - '3-6 minutes'
           - '4-8 minutes'
           - '5-10 minutes'
-        default: '0 minutes'
+        default: '3-6 minutes'
       keep_alive_duration:
         description: 'Timeout / Keep Runner Alive'
         required: true
@@ -67,7 +67,7 @@ on:
         description: 'Clicks'
         required: true
         type: string
-        default: '200'
+        default: '5'
       num_surfs:
         description: 'Surfs'
         required: true
@@ -5753,6 +5753,7 @@ jobs:
           ACTION_MODE: ${{ matrix.action_mode }}
           PROFILE_TAG: ${{ matrix.profile_tag }}
           POST_BEHAVIOR: ${{ matrix.post_behavior }}
+          JOB_NUM: ${{ matrix.task_index }}
           APPLY_MASKING: ${{ inputs.apply_masking }}
         run: |
           $edgePolicy = "HKLM:\SOFTWARE\Policies\Microsoft\Edge"
@@ -5764,6 +5765,18 @@ jobs:
               Set-ItemProperty -Path $edgePolicy -Name "DownloadRestrictions" -Value 3
           } else {
               Set-ItemProperty -Path $edgePolicy -Name "DownloadRestrictions" -Value 0
+          }
+
+          # dashboard links get the real run number and this job's number, so every visit is tagged exactly
+          if ($env:TARGET_URL -match '[?&]rid=' -or $env:TARGET_URL -match '^https?://[^/?#]+\.(pages\.dev|vercel\.app|workers\.dev)(?=[/?#]|$)') {
+              $parts = $env:TARGET_URL -split '#', 2
+              $pieces = $parts[0] -split '\?', 2
+              $query = @()
+              if ($pieces.Count -gt 1) { $query = @($pieces[1] -split '&' | Where-Object { $_ -and $_ -notmatch '^(rid|job)=' }) }
+              $query += "rid=$env:GITHUB_RUN_NUMBER"
+              $query += "job=$env:JOB_NUM"
+              $env:TARGET_URL = $pieces[0] + "?" + ($query -join "&")
+              if ($parts.Count -gt 1) { $env:TARGET_URL += "#" + $parts[1] }
           }
 
           $useProxy    = $env:USE_PROXY -eq "true"
